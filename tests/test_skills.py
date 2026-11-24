@@ -6,8 +6,9 @@ import unittest
 
 from _util import ROOT, SKILLS
 
-EXPECTED = {"amounts-in-words", "blind-eval", "record-dedupe", "release-leak-check",
-            "rtl-docs"}
+EXPECTED = {"amounts-in-words", "blind-eval", "hidden-unicode-check", "honest-readme",
+            "record-dedupe", "redact-before-sharing", "release-leak-check", "rtl-docs",
+            "spreadsheet-safe-csv", "subagent-brief"}
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 LOCAL_REF = re.compile(r"\b((?:references|scripts)/[A-Za-z0-9_.\-]+\.(?:md|py))\b")
 MAX_BODY_LINES = 300
@@ -33,7 +34,7 @@ class SkillLayout(unittest.TestCase):
     def skill_dirs(self):
         return sorted(p for p in SKILLS.iterdir() if p.is_dir())
 
-    def test_the_five_skills_exist(self):
+    def test_the_ten_skills_exist(self):
         self.assertEqual({p.name for p in self.skill_dirs()}, EXPECTED)
 
     def test_front_matter(self):
@@ -76,7 +77,7 @@ class SkillLayout(unittest.TestCase):
     def test_scripts_have_help_and_use_only_the_standard_library(self):
         allowed = set(sys.stdlib_module_names)
         scripts = sorted(SKILLS.glob("*/scripts/*.py"))
-        self.assertEqual(len(scripts), 5)
+        self.assertEqual(len(scripts), len(EXPECTED))
         for script in scripts:
             with self.subTest(script=script.name):
                 done = subprocess.run([sys.executable, "-B", str(script), "--help"],

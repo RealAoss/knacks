@@ -22,7 +22,9 @@ misses or over-reports, a format detail that is out of date.
 - **Tests**: every script change comes with a `unittest` test. Use
   `tempfile.TemporaryDirectory()` for files. Fake secrets in tests must be
   obviously fake and built by joining pieces, so that `scan.py` run on this
-  repository stays clean.
+  repository stays clean. Write invisible and special characters in tests
+  as escapes, never raw; the suite runs `find_hidden.py --strict` on the
+  test files.
 
 ## Before opening a pull request
 
