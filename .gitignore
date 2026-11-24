@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.egg-info/
+build/
+dist/
+
+# outputs of the scripts when run from the repository root
+dedupe_clusters.csv
+dedupe_review.csv
+history.txt
