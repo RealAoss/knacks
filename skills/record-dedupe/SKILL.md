@@ -108,8 +108,13 @@ of its scores and its other options. `dedupe.py` accepts either kind of
 function, since it uses the `.score` attribute when the result has one:
 
 ```
-python scripts/dedupe.py people.csv --column full_name --scorer ismatch:score
+python scripts/dedupe.py people.csv --column full_name --scorer ismatch:score --blocking none
 ```
+
+`--blocking none` matters here: the default blocking key is a prefix of the
+normalised text, so the same name in Arabic and in Latin letters never lands
+in the same block and is never scored. Without blocking every pair is
+compared, which is fine for a few thousand rows.
 
 That example assumes the package is imported under its repository name;
 confirm the import name in the README. Check the score range there too and
