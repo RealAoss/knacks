@@ -13,9 +13,11 @@ misses or over-reports, a format detail that is out of date.
   default, clear exit codes.
 - **Skills**: one folder per skill under `skills/`, named like the `name`
   in its `SKILL.md`. The description says what the skill does and when to
-  use it, on one line, under 1024 characters. Keep `SKILL.md` under about
-  300 lines and move detail into `references/`. Every file in
-  `references/` and `scripts/` must be mentioned in `SKILL.md`.
+  use it, on one line, at most 1024 characters. Keep `SKILL.md` under about
+  300 lines and move detail into `references/`. In a skill with a script,
+  every file in `references/` and `scripts/` must be mentioned in
+  `SKILL.md`. An instruction-only skill has only `SKILL.md` and
+  `references/example.md`.
 - **Nothing personal** in the repository: no real names, emails, machine
   paths or hostnames, in files or in examples. Use reserved example
   domains and placeholders.

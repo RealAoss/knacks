@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0 - 2026-11-29
+
+Seventeen instruction-only skills, 27 in total. They were previously
+published as separate repositories, one skill each, and now live here. Each
+has its `SKILL.md`, copied unchanged, and the worked example from its old
+README in `references/example.md`. They have no scripts. The ten existing
+skills and their scripts are unchanged.
+
+- Added: `acceptance-criteria`, `alt-text-context-editor`,
+  `arabic-ui-review`, `bug-report-distiller`, `consent-copy-review`,
+  `dataset-dictionary-drafter`, `faq-from-tickets`, `form-error-copy`,
+  `interview-evidence-coder`, `meeting-to-actions`, `policy-change-brief`,
+  `quote-comparison`, `release-note-editor`, `research-claim-audit`,
+  `study-from-notes`, `support-handoff`, `translation-glossary-builder`.
+- README: the skills table is now grouped by kind of task and says which
+  skills have a tested helper script and which are instruction-only.
+- Tests: the front matter test covers all 27 skills and checks that each
+  description says when to use the skill; the instruction-only skills must
+  contain exactly `SKILL.md` and `references/example.md`. The file
+  reference and script tests apply to the ten scripted skills.
+
+Not tested: the tests check the files of the new skills, not the answers a
+model gives with them. Some of the new `SKILL.md` files contain Arabic text;
+the ASCII-only check still applies to the files it was written for.
+
 ## 0.2.1 - 2026-11-29
 
 Bug fixes, each with a regression test.
