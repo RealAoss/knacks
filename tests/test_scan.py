@@ -72,6 +72,27 @@ class ScanTests(unittest.TestCase):
             self.assertNotIn(secret, out, f"{kind} was printed unredacted")
         self.assertEqual(before, snapshot(self.repo), "scan.py must not change files")
 
+    def test_quoted_values_assigned_to_names_containing_key(self):
+        value = "FAKE" + "q8Zr3TnW5vLp2KxY"
+        flagged = ["signing_key", "ENCRYPTION_KEY", "access_key", "accessKey", "KEY",
+                   "private-key", "aws_secret_access_key", "masterkey", "api_key",
+                   "client_secret", "db_password"]
+        quiet = ["primary_key", "sort_key", "foreign_key", "partition_key", "key_name",
+                 "public_key", "keyboard", "keyword", "monkey", "cache_key",
+                 "translation_key", "key_path", "username"]
+        lines = [f'{n} = "{value}"' for n in flagged + quiet]
+        lines += ['secret_key = "short"', 'primary_key = "id"',
+                  'key = "' + value + '"', 'storage_key = "long-number-loss"',
+                  'access_key: "' + "FAKE" + 'q8Zr3TnW5vLp2KxY"']
+        found = [f.line for f in scan.scan_text("\n".join(lines), "cfg.py")
+                 if f.kind == "secret-assignment"]
+        expected = list(range(1, len(flagged) + 1)) + [len(lines)]
+        self.assertEqual(found, expected)
+        self.plant("config.py", "\n".join(lines) + "\n")
+        code, out, _ = run_main(scan, [self.repo])
+        self.assertEqual(code, 1)
+        self.assertNotIn(value, out)
+
     def test_skips_git_internals_and_binaries(self):
         self.plant(".git/config", FAKE["email"] + "\n")
         (self.repo / "blob.bin").write_bytes(

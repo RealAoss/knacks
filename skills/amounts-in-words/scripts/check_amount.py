@@ -69,7 +69,19 @@ TOKEN = re.compile(r"\d+\s*/\s*\d+|\d+(?:\.\d+)?|[a-z]+")
 ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]")
 UNHYPHENATED = re.compile(
     r"\b(" + "|".join(TENS) + r")\s+(" + "|".join(UNITS) + r")\b")
-FIGURE = re.compile(r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?")
+# A figure: an optional minus and an optional currency sign or three-letter
+# code before the number (in either order), or a code after it; digits with
+# optional thousands grouping by commas or by spaces (not mixed), and at most
+# one '.' decimal point. Nothing else is accepted, nothing is stripped.
+_NUMBER = (r"(?:\d{1,3}(?:,\d{3})+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)"
+           r"(?:\.\d+)?")
+_SYMBOL = r"[$\u20ac\u00a3\u00a5]"
+FIGURE = re.compile(
+    r"(?P<minus1>-)?"
+    r"(?:(?P<symbol>" + _SYMBOL + r")\s?|(?P<code>[A-Z]{3})\s?)?"
+    r"(?P<minus2>-)?"
+    r"(?P<number>" + _NUMBER + r")"
+    r"(?:\s?(?P<code_after>[A-Z]{3}))?")
 
 
 class ParseError(ValueError):
@@ -272,15 +284,29 @@ def parse_words(text: str, decimals: int = 2) -> Parsed:
 
 
 def parse_figure(text: str, decimals: int = 2) -> Decimal:
-    """Parse a figure such as '1,234.56' or '$1234.5'. Never rounds."""
-    core = re.sub(r"[^\d.,\-]", "", text.strip())
-    if not FIGURE.fullmatch(core):
-        raise ParseError(f"cannot read the figure {text!r}; use digits with '.' as the "
-                         "decimal point and optional ',' between thousands")
+    """Parse a figure such as '1,234.56', '$1234.5', 'USD -12' or '(5.00)'.
+
+    Accounting parentheses mean a negative amount. Anything that is not a
+    plain figure (letters, exponents, stray symbols, two minus signs) is
+    refused rather than stripped. Never rounds.
+    """
+    core = text.strip()
+    negative = False
+    if core.startswith("(") and core.endswith(")"):
+        negative, core = True, core[1:-1].strip()
+    m = FIGURE.fullmatch(core)
+    if (not m or (m["minus1"] and m["minus2"]) or (negative and (m["minus1"] or m["minus2"]))
+            or ((m["symbol"] or m["code"]) and m["code_after"])):
+        raise ParseError(f"cannot parse figure {text!r}; use digits with '.' as the "
+                         "decimal point, optional ',' or spaces between thousands, "
+                         "and optionally a leading minus, a currency sign or code, "
+                         "or accounting parentheses for a negative amount")
     try:
-        value = Decimal(core.replace(",", ""))
+        value = Decimal(re.sub(r"[ ,\u00a0\u202f]", "", m["number"]))
     except InvalidOperation:
-        raise ParseError(f"cannot read the figure {text!r}") from None
+        raise ParseError(f"cannot parse figure {text!r}") from None
+    if negative or m["minus1"] or m["minus2"]:
+        value = -value
     quantum = Decimal(1).scaleb(-decimals)
     if value != value.quantize(quantum):
         raise ParseError(f"the figure {text!r} has more than {decimals} decimal "

@@ -61,6 +61,28 @@ class Characters(unittest.TestCase):
         flag = FLAG + "".join(chr(0xE0000 + ord(c)) for c in "gbsct") + "\U000E007F"
         self.assertEqual(found(f"flag {flag} here"), [("note", "tag-character")])
 
+    def test_hidden_text_after_a_black_flag_is_a_warning(self):
+        cancel = "\U000E007F"
+
+        def tags(s):
+            return "".join(chr(0xE0000 + ord(c)) for c in s)
+
+        for name in ("gbeng", "gbwls", "usca06"):
+            self.assertEqual(found(FLAG + tags(name) + cancel),
+                             [("note", "tag-character")], name)
+        for body in (HIDDEN, "GBENG", "gb", "gbengland", "gb-sc", "gb eng"):
+            self.assertEqual(found(FLAG + tags(body) + cancel),
+                             [("warning", "tag-character")], body)
+        self.assertEqual(found(FLAG + tags("gbsct")), [("warning", "tag-character")])
+        self.assertEqual(found("x" + tags("gbsct") + cancel),
+                         [("warning", "tag-character")])
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name)
+        (path / "flag.md").write_text(FLAG + tags(HIDDEN) + cancel + "\n", encoding="utf-8")
+        code, out, _ = run_main(fh, [path / "flag.md"])
+        self.assertEqual(code, 1, out)
+
     def test_zero_width_and_bom(self):
         self.assertEqual(found(f"pass{ZWSP}word"), [("warning", "zero-width")])
         self.assertEqual(found("a\u2060b"), [("warning", "zero-width")])
@@ -82,6 +104,18 @@ class Characters(unittest.TestCase):
         self.assertEqual(found(VS16 + "abc"), [("warning", "variation-selector")])
         run = fh.check_text("\u2764" + VS16 + "\ufe01\ufe02", "t")
         self.assertEqual([(f.kind, f.count) for f in run], [("variation-selector", 3)])
+
+    def test_single_selector_after_a_non_ascii_letter_is_a_warning(self):
+        for base in ("\u05d0", "\u00e9", "\u0416", AR[0], " ", ".", "\u00e9\u0301"):
+            self.assertEqual(found(base + VS16), [("warning", "variation-selector")],
+                             ascii(base))
+        self.assertEqual(found("\u05d0\ufe0e"), [("warning", "variation-selector")])
+        # legitimate bases stay silent
+        for seq in ("\u2764" + VS16, "\u263a\ufe0e", "\u00a9" + VS16, "\u2122" + VS16,
+                    "\U0001F600" + VS16, "1" + VS16 + "\u20e3", "*" + VS16 + "\u20e3",
+                    "\u2229\ufe00", "\u8fbb\U000E0100", "\U00020000\U000E0101",
+                    "\u25b6" + VS16, "\U0001F3F3" + VS16):
+            self.assertEqual(found(seq), [], ascii(seq))
 
     def test_controls_and_fillers(self):
         self.assertEqual(found(f"ok{ESC}[2K"), [("warning", "control")])

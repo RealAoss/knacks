@@ -63,7 +63,8 @@ comes back.
    ```
 
    Exit code 1 means the reply contains a placeholder the mapping does not
-   have (an invented `[EMAIL_9]`), or one written without its brackets.
+   have (an invented `[EMAIL_9]`), or one that `mask` produced written
+   without its brackets.
    Read those places; do not guess the value.
 
 7. **Tidy.** The mapping file holds every original value in one place. The
@@ -84,8 +85,14 @@ read.
   and line numbers per kind, not values.
 - `unmask` prints or writes the restored text, which contains the real
   values again. That output is private.
-- An input that already contains placeholder-shaped text is refused,
-  because restoring it could put values in the wrong places.
+- An input that already contains placeholder-shaped text with brackets
+  (`[EMAIL_1]`) is refused, because restoring it could put values in the
+  wrong places. The same name without brackets (`EMAIL_1`) is ordinary text:
+  it is kept, never reused for a new placeholder, and recorded in the
+  mapping, so `unmask` warns about a name without brackets only when `mask`
+  produced it.
+- Line endings (LF, CRLF) are kept byte for byte, on files and on standard
+  input and output.
 
 ## What masking does not protect against
 

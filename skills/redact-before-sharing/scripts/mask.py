@@ -22,6 +22,13 @@ file, and never prints the mapping. An existing mapping file is read and
 reused; it is extended only when --update-map is given. The mapping holds
 the original values, so keep it private and out of anything you share.
 
+Placeholders are unambiguous. Text that is already shaped like a placeholder
+with brackets ([EMAIL_1]) is refused. A name without brackets (EMAIL_1) in
+the input is left alone, is never used for a new placeholder, and is kept in
+the mapping as a literal, so `unmask` reports a name without brackets only
+when `mask` produced it and the brackets were lost. Line endings are kept
+byte for byte, also on standard input and output.
+
 Pattern matching misses things. Read the masked text before sharing it.
 
 Exit code: 0 = done, 1 = unmask met placeholders it could not restore,
@@ -161,17 +168,27 @@ def find_spans(text: str, names: list[str], skip: frozenset[str] = frozenset()
     return sorted(taken)
 
 
+def literal_names(text: str) -> set[str]:
+    """Placeholder names without brackets (EMAIL_1) already present in text."""
+    return set(BARE_PLACEHOLDER.findall(text))
+
+
 def mask_text(text: str, entries: dict[str, str], names: list[str],
-              skip: frozenset[str] = frozenset()
+              skip: frozenset[str] = frozenset(),
+              literal: frozenset[str] | set[str] = frozenset()
               ) -> tuple[str, dict[str, str], list[tuple[str, int]]]:
     """Return (masked text, complete mapping, [(kind, line)] per replacement).
 
     `entries` is an existing placeholder-to-value mapping; it is not changed.
+    A new placeholder never reuses a name that already appears without
+    brackets in the text (or in `literal`), so that `unmask` can tell a
+    placeholder whose brackets were dropped from ordinary text.
     """
     if PLACEHOLDER.search(text):
         raise MaskError("the input already contains text shaped like a placeholder "
                         "(for example [EMAIL_1]); masking it again could not be "
                         "undone reliably")
+    avoid = literal_names(text) | set(literal)
     mapping = dict(entries)
     by_value = {value: key for key, value in mapping.items()}
     counters = {k: 0 for k in KINDS}
@@ -186,6 +203,8 @@ def mask_text(text: str, entries: dict[str, str], names: list[str],
         key = by_value.get(value)
         if key is None:
             counters[kind] += 1
+            while f"{kind}_{counters[kind]}" in avoid:
+                counters[kind] += 1
             key = f"[{kind}_{counters[kind]}]"
             mapping[key] = value
             by_value[value] = key
@@ -197,8 +216,15 @@ def mask_text(text: str, entries: dict[str, str], names: list[str],
     return "".join(out), mapping, seen
 
 
-def unmask_text(text: str, entries: dict[str, str]) -> tuple[str, list[str], list[str]]:
-    """Return (restored text, unknown placeholders, placeholders without brackets)."""
+def unmask_text(text: str, entries: dict[str, str],
+                literal: frozenset[str] | set[str] = frozenset()
+                ) -> tuple[str, list[str], list[str]]:
+    """Return (restored text, unknown placeholders, placeholders without brackets).
+
+    A name without brackets is reported only when `mask` produced it (its
+    bracketed form is in `entries`) and it was not already present, without
+    brackets, in a masked input (`literal`, kept in the mapping file).
+    """
     unknown: list[str] = []
 
     def put_back(m: re.Match[str]) -> str:
@@ -210,11 +236,17 @@ def unmask_text(text: str, entries: dict[str, str]) -> tuple[str, list[str], lis
         return key
 
     restored = PLACEHOLDER.sub(put_back, text)
-    bare = sorted(set(BARE_PLACEHOLDER.findall(text)))
+    bare = sorted(name for name in literal_names(text)
+                  if f"[{name}]" in entries and name not in literal)
     return restored, unknown, bare
 
 
 def load_map(path: Path) -> dict[str, str]:
+    return load_map_full(path)[0]
+
+
+def load_map_full(path: Path) -> tuple[dict[str, str], set[str]]:
+    """(entries, literal names) from a mapping file."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except OSError as exc:
@@ -227,7 +259,12 @@ def load_map(path: Path) -> dict[str, str]:
             or not all(isinstance(v, str) and PLACEHOLDER.fullmatch(k)
                        for k, v in entries.items())):
         raise MaskError(f"{path} is not a mapping file written by this script")
-    return entries
+    literal = data.get("literal", [])
+    if (not isinstance(literal, list)
+            or not all(isinstance(n, str) and BARE_PLACEHOLDER.fullmatch(n)
+                       for n in literal)):
+        raise MaskError(f"{path} is not a mapping file written by this script")
+    return entries, set(literal)
 
 
 def _write_new(path: Path, text: str) -> None:
@@ -237,9 +274,12 @@ def _write_new(path: Path, text: str) -> None:
         fh.write(text)
 
 
-def save_map(path: Path, entries: dict[str, str], exists: bool) -> None:
-    body = json.dumps({"format": MAP_FORMAT, "version": 1, "entries": entries},
-                      ensure_ascii=False, indent=1) + "\n"
+def save_map(path: Path, entries: dict[str, str], exists: bool,
+             literal: set[str] | frozenset[str] = frozenset()) -> None:
+    data: dict[str, object] = {"format": MAP_FORMAT, "version": 1, "entries": entries}
+    if literal:
+        data["literal"] = sorted(literal)
+    body = json.dumps(data, ensure_ascii=False, indent=1) + "\n"
     try:
         if not exists:
             _write_new(path, body)
@@ -254,7 +294,10 @@ def save_map(path: Path, entries: dict[str, str], exists: bool) -> None:
 def read_input(source: str) -> str:
     try:
         if source == "-":
-            return sys.stdin.read()
+            # Bytes, so that line endings are kept exactly (no newline
+            # translation); a replaced sys.stdin without a buffer is read as is.
+            buffer = getattr(sys.stdin, "buffer", None)
+            return buffer.read().decode("utf-8") if buffer else sys.stdin.read()
         return Path(source).read_bytes().decode("utf-8")
     except OSError as exc:
         raise MaskError(f"cannot read {source}: {exc.strerror or exc}") from None
@@ -264,7 +307,16 @@ def read_input(source: str) -> str:
 
 def write_output(out: Path | None, text: str) -> None:
     if out is None:
-        sys.stdout.write(text)
+        # Write UTF-8 bytes so that the platform does not translate line
+        # endings (on Windows, text mode turns LF into CRLF and CRLF into
+        # CR CR LF); a replaced sys.stdout without a buffer gets the text.
+        buffer = getattr(sys.stdout, "buffer", None)
+        if buffer is None:
+            sys.stdout.write(text)
+        else:
+            sys.stdout.flush()
+            buffer.write(text.encode("utf-8"))
+            buffer.flush()
         return
     try:
         with out.open("x", encoding="utf-8", newline="") as fh:
@@ -302,9 +354,13 @@ def cmd_mask(args: argparse.Namespace) -> int:
         raise MaskError("--map FILE is required (or use --dry-run to only count)")
     text = read_input(args.input)
     exists = args.map is not None and args.map.exists()
-    entries = load_map(args.map) if exists else {}
-    masked, mapping, seen = mask_text(text, entries, names, skip)
-    added = len(mapping) - len(entries)
+    entries, literal = load_map_full(args.map) if exists else ({}, set())
+    masked, mapping, seen = mask_text(text, entries, names, skip, literal)
+    # Remember names such as EMAIL_1 that were in the input as ordinary text,
+    # so that unmask does not mistake them for placeholders that lost their
+    # brackets. Only names the mapping can produce matter.
+    new_literal = literal | literal_names(text)
+    added = len(mapping) - len(entries) + len(new_literal - literal)
     if args.dry_run:
         print(f"{len(seen)} value(s) would be masked; nothing was written")
         if seen:
@@ -313,10 +369,11 @@ def cmd_mask(args: argparse.Namespace) -> int:
     if args.out is not None and args.out.exists():
         raise MaskError(f"{args.out} already exists; refusing to overwrite")
     if exists and added and not args.update_map:
-        raise MaskError(f"{args.map} exists and {added} new value(s) would be added "
-                        "to it; pass --update-map to extend it, or name a new file")
+        raise MaskError(f"{args.map} exists and {added} new value(s) or literal "
+                        "name(s) would be added to it; pass --update-map to extend "
+                        "it, or name a new file")
     if not exists or added:
-        save_map(args.map, mapping, exists)   # before the text, so it can be undone
+        save_map(args.map, mapping, exists, new_literal)  # before the text
     write_output(args.out, masked)
     state = "created" if not exists else "extended" if added else "reused, unchanged"
     print(f"masked {len(seen)} value(s); mapping {args.map} {state} "
@@ -327,11 +384,11 @@ def cmd_mask(args: argparse.Namespace) -> int:
 
 
 def cmd_unmask(args: argparse.Namespace) -> int:
-    entries = load_map(args.map)
+    entries, literal = load_map_full(args.map)
     text = read_input(args.input)
     if args.out is not None and args.out.exists():
         raise MaskError(f"{args.out} already exists; refusing to overwrite")
-    restored, unknown, bare = unmask_text(text, entries)
+    restored, unknown, bare = unmask_text(text, entries, literal)
     write_output(args.out, restored)
     if unknown:
         print("not restored, no such placeholder in the mapping: "

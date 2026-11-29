@@ -56,9 +56,10 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("jwt", re.compile(
         r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")),
     ("url-credentials", re.compile(r"\b[A-Za-z][A-Za-z0-9+.\-]*://[^/\s:@]+:([^/\s:@]+)@")),
+    # The name is checked by secret_name(); the value is the sensitive part.
     ("secret-assignment", re.compile(
-        r"(?i)(?:api[_-]?key|secret|token|passwd|password)[\w\-]*[\"']?\s*[:=]\s*"
-        r"[\"']([^\"'\s]{12,})[\"']")),
+        r"(?<![\w\-])(?P<name>[A-Za-z_][\w\-]*)[\"']?\s*[:=]\s*"
+        r"[\"'](?P<value>[^\"'\s]{12,})[\"']")),
     ("email", re.compile(
         r"(?<![\w.+\-])([A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*"
         r"\.[A-Za-z]{2,})\b")),
@@ -71,6 +72,45 @@ PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         r"(?i)(?<![\w.\-@])((?:[a-z0-9\-]+\.)+"
         r"(?:internal|corp|lan|local|intranet|localdomain))(?![\w\-(]|\.[\w\-])")),
 ]
+
+SECRET_NAME = re.compile(r"(?i)api[_-]?key|secret|token|passwd|password")
+NAME_PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+# Compound words that end in "key" and name a secret.
+SECRET_KEY_WORDS = {"apikey", "privatekey", "secretkey", "accesskey", "signingkey",
+                    "encryptionkey", "masterkey", "authkey", "clientkey", "licensekey"}
+# Name parts that make a "key" something other than a secret: database and
+# data-structure keys, translation keys, keyboard keys, public keys, and
+# names that hold a key's name, id, path or type rather than the key itself.
+NOT_SECRET_KEY_PARTS = {
+    "primary", "foreign", "sort", "partition", "range", "hash", "cache", "lookup",
+    "dict", "map", "group", "order", "row", "column", "unique", "composite",
+    "idempotency", "i18n", "translation", "label", "message", "hot", "short",
+    "shortcut", "public", "pub", "object", "bucket", "field", "attr", "attribute",
+    "index", "name", "names", "path", "file", "type", "size", "length", "len",
+    "format", "prefix", "suffix", "id", "ids", "store"}
+
+
+WORDY_VALUE = re.compile(r"[a-z][a-z_.\-]*")
+
+
+def secret_name(name: str, value: str = "") -> bool:
+    """True for a name whose quoted value is likely a secret: it contains
+    api_key, secret, token or password, or has "key" as a word of its own
+    (signing_key, ENCRYPTION_KEY, accessKey) and no part that marks an
+    ordinary key (primary_key, sort_key, key_name, public_key).
+
+    For a "key" name, a lowercase variable called just `key` (usually a
+    dictionary key) and a value that is a plain lowercase word or slug such
+    as "long-number-loss" are not reported."""
+    if SECRET_NAME.search(name):
+        return True
+    parts = [p.lower() for p in NAME_PART.findall(name)]
+    if not ("key" in parts or any(p in SECRET_KEY_WORDS for p in parts)):
+        return False
+    if name in ("key", "_key") or WORDY_VALUE.fullmatch(value):
+        return False
+    return not any(p in NOT_SECRET_KEY_PARTS for p in parts)
+
 
 IDENTITY_LINE = re.compile(r"^\s*(Author|Commit|Committer):\s*(.*?)\s*<([^<>]*)>")
 
@@ -190,7 +230,12 @@ def scan_line(text: str, where: str, line: int, default_ignores: bool = True,
             continue
         for m in pattern.finditer(text):
             whole = m.group(0)
-            sensitive = m.group(1) if pattern.groups else whole
+            if "value" in pattern.groupindex:
+                if not secret_name(m.group("name"), m.group("value")):
+                    continue
+                sensitive = m.group("value")
+            else:
+                sensitive = m.group(1) if pattern.groups else whole
             if not is_real(kind, sensitive):
                 continue
             if default_ignores and is_default_ignored(kind, sensitive):

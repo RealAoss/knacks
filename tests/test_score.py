@@ -102,6 +102,23 @@ class ScoreTests(unittest.TestCase):
         self.assertIn("False positives (5):", out)
         self.assertIn("3 more not shown", out)
 
+    def test_non_utf8_file_is_an_input_error_and_bom_is_accepted(self):
+        latin = self.dir / "latin1.csv"
+        latin.write_bytes(b"item,gold,score\ncaf\xe9,1,0.9\nb,0,0.1\n")
+        code, out, err = run_main(score, [latin])
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("not UTF-8", err)
+        self.assertIn("0xe9", err)
+        self.assertNotIn("Traceback", err)
+        jsonl = self.dir / "latin1.jsonl"
+        jsonl.write_bytes(b'{"item": "caf\xe9", "gold": 1, "score": 0.9}\n')
+        self.assertEqual(run_main(score, [jsonl])[0], 2)
+        bom = self.dir / "bom.csv"
+        bom.write_bytes(b"\xef\xbb\xbf" + CSV.encode("utf-8"))
+        code, out, err = run_main(score, [bom, "--json"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["rows"], 6)
+
     def test_bad_input_is_rejected(self):
         for body in ("item,gold,score\na,maybe,0.5\n", "item,gold,score\na,1,\n",
                      "item,label,score\na,1,0.5\n", "item,gold,score\na,1,nan\n"):

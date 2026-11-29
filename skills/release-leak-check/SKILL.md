@@ -81,7 +81,7 @@ is a separate step that the user approves.
 | `private-ip` | an address in the RFC 1918 ranges or the carrier-grade NAT range |
 | `private-hostname` | a name ending in .internal, .corp, .lan, .local, .intranet or .localdomain |
 | `aws-access-key`, `github-token`, `slack-token`, `google-api-key`, `stripe-key`, `sk-key`, `jwt` | a token with a recognisable shape |
-| `secret-assignment` | a quoted value assigned to a name containing key, secret, token or password |
+| `secret-assignment` | a quoted value of 12 or more characters assigned to a name containing key (as a word of its own: `signing_key`, `ENCRYPTION_KEY`, `accessKey`), secret, token or password. Ordinary keys are skipped: `primary_key`, `sort_key`, `cache_key`, `public_key`, `key_name`, a variable called just `key`, or a value that is a plain lowercase word |
 | `url-credentials` | a URL with a password before the host |
 | `private-key` | the header line of a private-key block |
 | `env-file` | a `.env`-style file (example and sample files are exempt) |

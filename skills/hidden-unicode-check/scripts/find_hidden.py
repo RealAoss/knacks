@@ -12,7 +12,9 @@ Unicode name (the raw character is never printed):
                       is not at the start of the file
   joiner              U+200C, U+200D
   variation-selector  a run of two or more, or one after a character that
-                      has no variation sequences
+                      has no variation sequences (a small built-in list of
+                      bases: emoji and symbols, keycaps, ideographs, some
+                      math operators, Myanmar, Phags-pa)
   invisible-filler    blank characters such as Hangul fillers, invisible
                       operators
   control             C0/C1 control characters (escape, backspace, ...) and
@@ -66,6 +68,39 @@ JOINING_RANGES = ((0x0600, 0x06FF), (0x0700, 0x074F), (0x0750, 0x077F),
                   (0xFE70, 0xFEFC))
 EMOJI_RANGES = ((0x1F000, 0x1FAFF), (0x2600, 0x27BF), (0x2190, 0x21FF),
                 (0x2300, 0x23FF), (0x2B00, 0x2BFF), (0xFE0F, 0xFE0F))
+
+# Bases after which a single variation selector is ordinary. A small,
+# conservative allowlist, not the Unicode StandardizedVariants or emoji data:
+# emoji and symbol bases (emoji or text presentation, keycaps), ideographs
+# (ideographic variation sequences and compatibility variants), the math
+# operators with a standardized variant, Myanmar and Phags-pa.
+VS_BASE_RANGES = EMOJI_RANGES[:-1] + (
+    (0x25A0, 0x25FF),                      # geometric shapes used as emoji
+    (0x2E80, 0x2FDF), (0x3000, 0x303F),    # CJK radicals, CJK symbols
+    (0x3200, 0x33FF),                      # enclosed CJK, CJK compatibility
+    (0x3400, 0x4DBF), (0x4E00, 0x9FFF),    # CJK ideographs
+    (0xF900, 0xFAFF), (0x20000, 0x323AF),  # compatibility and extension B..H
+    (0x1000, 0x109F), (0xA840, 0xA877),    # Myanmar, Phags-pa
+)
+VS_BASE_CHARS = (
+    set(map(ord, "#*0123456789"))           # keycap sequences
+    | {0x00A9, 0x00AE, 0x203C, 0x2049, 0x2122, 0x2139, 0x24C2,
+       0x2934, 0x2935}                      # emoji outside the ranges above
+    | {0x2229, 0x222A, 0x2268, 0x2269, 0x2272, 0x2273, 0x228A, 0x228B,
+       0x2293, 0x2294, 0x2295, 0x2297, 0x229C, 0x22DA, 0x22DB, 0x2A3C,
+       0x2A3D, 0x2A9D, 0x2A9E, 0x2AAC, 0x2AAD, 0x2ACB, 0x2ACC}  # math
+)
+
+# A real subdivision flag: U+1F3F4, then 5 or 6 tag letters (lowercase a-z)
+# or tag digits naming a region and subdivision (gbeng, gbsct, gbwls), then
+# CANCEL TAG U+E007F.
+FLAG_TAG_BODY = frozenset(range(0xE0030, 0xE003A)) | frozenset(range(0xE0061, 0xE007B))
+
+
+def is_vs_base(ch: str) -> bool:
+    """True if a single variation selector after ch can be legitimate."""
+    cp = ord(ch)
+    return cp in VS_BASE_CHARS or in_ranges(cp, VS_BASE_RANGES)
 
 # Letters of another script that are drawn like a Latin letter. A small,
 # hand-picked table; it is not the Unicode confusables data.
@@ -171,7 +206,8 @@ def _run_level(kind: str, line: str, start: int, end: int, has_rtl: bool
     if kind == "tag-character":
         body = [ord(c) for c in line[start:end]]
         if (prev == "\U0001F3F4" and body[-1] == 0xE007F
-                and all(0xE0020 <= c <= 0xE007E for c in body[:-1])):
+                and 5 <= len(body) - 1 <= 6
+                and all(c in FLAG_TAG_BODY for c in body[:-1])):
             return "note", "emoji flag tag sequence"
         return "warning", message
     if kind == "joiner":
@@ -187,7 +223,7 @@ def _run_level(kind: str, line: str, start: int, end: int, has_rtl: bool
     if kind == "variation-selector":
         if length > 1:
             return "warning", message
-        if not prev or prev.isspace() or (prev.isascii() and prev.isalpha()):
+        if not prev or not is_vs_base(prev):
             return "warning", message
         return None, ""
     if kind in ("soft-hyphen", "format-char"):

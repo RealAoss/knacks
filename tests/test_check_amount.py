@@ -63,6 +63,29 @@ class ParseAmounts(unittest.TestCase):
             with self.assertRaises(ca.ParseError, msg=bad):
                 ca.parse_figure(bad)
 
+    def test_figures_are_never_silently_stripped(self):
+        good = {"(5.00)": "-5.00", "($1,234.50)": "-1234.50", "-$5": "-5.00",
+                "$-5": "-5.00", "USD 1,234.56": "1234.56", "1 234.56 EUR": "1234.56",
+                "\u20ac12.5": "12.50", "1\u00a0000": "1000.00", " 42 ": "42.00"}
+        for text, value in good.items():
+            self.assertEqual(ca.parse_figure(text), Decimal(value), ascii(text))
+        for bad in ("1e3", "1E3", "5.00abc", "12x", "--5", "-(5)", "(-5)", "5-",
+                    "1,234 567", "1, 234", "$USD 5", "USD 5 EUR", "#5", "5%",
+                    "1.2.3", "(5", "five", "0x10", "+5", "1_000", "$$5"):
+            with self.assertRaises(ca.ParseError, msg=bad):
+                ca.parse_figure(bad)
+
+    def test_cli_parentheses_and_exponents(self):
+        code, out, _ = run_main(ca, ["(5.00)", "five dollars"])
+        self.assertEqual(code, 1)
+        self.assertIn("result: DISAGREE", out)
+        self.assertEqual(run_main(ca, ["(5.00)", "minus five dollars"])[0], 0)
+        for figure in ("1e3", "13abc"):
+            code, out, err = run_main(ca, [figure, "thirteen dollars"])
+            self.assertEqual(code, 2, figure)
+            self.assertNotIn("AGREE", out)
+            self.assertIn("cannot parse figure", err)
+
 
 class CommandLine(unittest.TestCase):
     def run_cli(self, *argv):

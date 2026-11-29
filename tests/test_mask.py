@@ -1,5 +1,6 @@
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -244,6 +245,51 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(out, f"Contact {EMAIL}, not [EMAIL_99] or EMAIL_2.\n")
         self.assertIn("[EMAIL_99]", err)
         self.assertIn("without its brackets: EMAIL_2", err)
+
+    def test_standard_output_and_input_keep_line_endings_exactly(self):
+        script = str(Path(mask.__file__))
+        for name, data in (("lf", b"mail " + EMAIL.encode() + b"\nend\n"),
+                           ("crlf", b"mail " + EMAIL.encode() + b"\r\nend\r\n"),
+                           ("mixed", b"a " + EMAIL.encode() + b"\r\nb\nc\r")):
+            src = self.dir / f"in_{name}.txt"
+            src.write_bytes(data)
+            map_path = self.dir / f"map_{name}.json"
+            masked = subprocess.run([sys.executable, script, "mask", str(src),
+                                     "--map", str(map_path)],
+                                    capture_output=True, check=True).stdout
+            self.assertEqual(masked, data.replace(EMAIL.encode(), b"[EMAIL_1]"), name)
+            back = subprocess.run([sys.executable, script, "unmask", "-",
+                                   "--map", str(map_path)],
+                                  input=masked, capture_output=True, check=True).stdout
+            self.assertEqual(back, data, name)
+
+    def test_bare_placeholder_names_in_the_input_are_not_reported(self):
+        src = self.dir / "notes.txt"
+        src.write_text(f"mail {EMAIL}\nsee EMAIL_1 and NAME_2 here\n",
+                       encoding="utf-8", newline="")
+        code, _, err = run_main(mask, ["mask", src, "--map", self.map, "--out", self.out])
+        self.assertEqual(code, 0, err)
+        masked = self.out.read_text(encoding="utf-8")
+        self.assertEqual(masked, "mail [EMAIL_2]\nsee EMAIL_1 and NAME_2 here\n")
+        restored = self.dir / "restored.txt"
+        code, _, err = run_main(mask, ["unmask", self.out, "--map", self.map,
+                                       "--out", restored])
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(restored.read_bytes(), src.read_bytes())
+        # a placeholder that mask produced is still reported without brackets
+        reply = self.dir / "reply.txt"
+        reply.write_text("write to EMAIL_2 (EMAIL_1 is literal, EMAIL_3 unknown)\n",
+                         encoding="utf-8")
+        code, _, err = run_main(mask, ["unmask", reply, "--map", self.map])
+        self.assertEqual(code, 1)
+        self.assertIn("without its brackets: EMAIL_2\n", err)
+        # the literal names are kept with the mapping
+        data = json.loads(self.map.read_text(encoding="utf-8"))
+        self.assertEqual(data["literal"], ["EMAIL_1", "NAME_2"])
+        # in-memory API: same rule
+        _, mapping, _ = mask.mask_text("x EMAIL_1 " + EMAIL, {}, [])
+        self.assertEqual(mask.unmask_text("EMAIL_1 [EMAIL_2]", mapping,
+                                          {"EMAIL_1"})[1:], ([], []))
 
     def test_usage_and_file_errors(self):
         self.assertEqual(run_main(mask, ["mask", self.src])[0], 2)       # no --map

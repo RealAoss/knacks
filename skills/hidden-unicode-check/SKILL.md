@@ -71,7 +71,7 @@ languages and removing them damages the text.
 | `tag-character` | U+E0000 to U+E007F, invisible copies of ASCII | Hidden text. The only ordinary use is inside an emoji flag sequence, which is reported as a note |
 | `zero-width` | zero width space, word joiner, a byte order mark not at the file start | Remove from identifiers, keys and data. They break matching |
 | `joiner` | U+200C, U+200D | Required spelling in Persian, Arabic-script, Indic and other joining scripts, and inside emoji sequences: leave those alone. A warning only between characters that do not join |
-| `variation-selector` | U+FE00 to U+FE0F, U+E0100 to U+E01EF | One after an emoji or symbol is normal and not reported. A run, or one after a plain letter or a space, is a warning |
+| `variation-selector` | U+FE00 to U+FE0F, U+E0100 to U+E01EF | One after an emoji or symbol is normal and not reported. A run, or one after a letter of any script, a space or another character with no variation sequences, is a warning |
 | `invisible-filler` | blank-looking characters such as Hangul fillers and invisible operators | Remove from names and code |
 | `control` | escape, backspace and other C0/C1 controls, U+2028, U+2029 | Can hide or rewrite text in a terminal. Remove unless the file is meant to hold terminal output |
 | `look-alike` | a Cyrillic or Greek letter drawn like a Latin one, in a name that is otherwise Latin | In an identifier, package or domain name: treat as an attempt to deceive until shown otherwise |

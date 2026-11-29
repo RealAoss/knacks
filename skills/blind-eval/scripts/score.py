@@ -9,7 +9,9 @@ Prints precision, recall and F1 at the chosen threshold, the threshold that
 would have given the best F1 on this same file, and every false positive
 and false negative.
 
-Read-only: this script never writes or changes any file.
+The file must be UTF-8 (a byte order mark is accepted). Exit code: 0 =
+scored, 2 = usage, read or input error (including a file that is not
+UTF-8). Read-only: this script never writes or changes any file.
 Standard library only. Python 3.10+.
 """
 from __future__ import annotations
@@ -90,6 +92,18 @@ def parse_score(value: object, line: int) -> float:
 
 
 def _records(path: Path, fmt: str) -> list[tuple[int, dict]]:
+    """Records of a UTF-8 file (a UTF-8 byte order mark is accepted)."""
+    try:
+        return _read_records(path, fmt)
+    except UnicodeDecodeError as exc:
+        raise InputError(f"{path} is not UTF-8 text (byte 0x{exc.object[exc.start]:02x} "
+                         f"at offset {exc.start}); save it as UTF-8 and run again "
+                         "(a UTF-8 byte order mark is fine)") from None
+    except csv.Error as exc:
+        raise InputError(f"{path} cannot be read as CSV: {exc}") from None
+
+
+def _read_records(path: Path, fmt: str) -> list[tuple[int, dict]]:
     if fmt == "auto":
         fmt = "jsonl" if path.suffix.lower() in (".jsonl", ".ndjson") else "csv"
     out: list[tuple[int, dict]] = []
