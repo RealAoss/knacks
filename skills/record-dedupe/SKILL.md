@@ -94,12 +94,12 @@ values; a different scorer needs its own.
 
 The built-in scorer is language-neutral and shallow. For names it helps to
 plug in a scorer that knows the domain. Three optional libraries can be
-installed from their repositories:
+installed from PyPI:
 
 ```
-pip install git+https://github.com/RealAoss/ismatch     # Arabic personal names
-pip install git+https://github.com/RealAoss/samename    # Ukrainian, Russian and Belarusian names
-pip install git+https://github.com/RealAoss/tradename   # company names
+pip install ismatch     # Arabic personal names
+pip install samename    # Ukrainian, Russian and Belarusian names
+pip install tradename   # company names
 ```
 
 Each provides `compare(a, b)`, which returns a match object with a `.score`,

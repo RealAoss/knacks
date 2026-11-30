@@ -146,14 +146,10 @@ given.
 ## Optional libraries
 
 Two skills mention separate libraries that can do more than the bundled
-scripts. They are not needed, not bundled, and are installed from their
-repositories:
+scripts. They are not needed and not bundled; install them from PyPI:
 
 ```
-pip install git+https://github.com/RealAoss/ismatch
-pip install git+https://github.com/RealAoss/samename
-pip install git+https://github.com/RealAoss/tradename
-pip install git+https://github.com/RealAoss/spelledout
+pip install ismatch samename tradename spelledout
 ```
 
 The first three are name scorers that can be plugged into `dedupe.py`; the

@@ -101,7 +101,7 @@ What the script does not do:
 A separate library can produce the words:
 
 ```
-pip install git+https://github.com/RealAoss/spelledout
+pip install spelledout
 ```
 
 It provides `words(n, lang=...)` and `money(amount, currency, lang=...)`.
